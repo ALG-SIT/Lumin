@@ -88,7 +88,8 @@ jobs:
 
   tauri-e2e:
     name: Tauri desktop smoke test (Linux)
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 still packages the WebKitGTK 4.1 WebDriver.
+    runs-on: ubuntu-24.04
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
     steps:
