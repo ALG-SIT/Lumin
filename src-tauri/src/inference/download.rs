@@ -177,14 +177,17 @@ where
 
     while attempt < max_attempts {
         attempt += 1;
+        let mut response_status = None;
         let send_res = async {
             let mut req = client.get(&url);
             if let Some(token) = hf_token() {
                 req = req.bearer_auth(token);
             }
             let resp = req.send().await.with_context(|| format!("GET {url}"))?;
-            if !resp.status().is_success() {
-                anyhow::bail!("GET {url} failed: {}", resp.status());
+            let status = resp.status();
+            if !status.is_success() {
+                response_status = Some(status);
+                anyhow::bail!("GET {url} failed: {status}");
             }
             let total = resp.content_length();
             let mut stream = resp.bytes_stream();
@@ -246,10 +249,15 @@ where
             Ok(_) => return Ok(()),
             Err(e) => {
                 let _ = tokio::fs::remove_file(&part).await;
-                let err_str = e.to_string();
-                let is_not_found_or_auth =
-                    err_str.contains("401") || err_str.contains("404") || err_str.contains("403");
-                let is_cancelled = err_str == "cancelled";
+                let is_not_found_or_auth = matches!(
+                    response_status,
+                    Some(
+                        reqwest::StatusCode::UNAUTHORIZED
+                            | reqwest::StatusCode::NOT_FOUND
+                            | reqwest::StatusCode::FORBIDDEN
+                    )
+                );
+                let is_cancelled = e.to_string() == "cancelled";
                 let has_attempt_left =
                     attempt < max_attempts && !is_not_found_or_auth && !is_cancelled;
                 eprintln!(
@@ -378,6 +386,8 @@ mod tests {
     #[tokio::test]
     async fn download_retries_transient_server_error_and_publishes_complete_file() {
         let (url, server) = scripted_server(vec![(500, b"retry"), (200, b"model-bytes")]).await;
+        // The URL can contain digits that look like HTTP statuses.
+        let url = url.replace("/model.onnx", "/model-404.onnx");
         let dir = tempfile::tempdir().unwrap();
         let destination = dir.path().join("model.onnx");
         let cancel = AtomicBool::new(false);
