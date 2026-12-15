@@ -1,8 +1,24 @@
-name: Development standards
+name: PR title
+
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+
 permissions: {}
+
 jobs:
-  standards:
-    uses: My-MC/development-standards/.github/workflows/policy.yml@d577d21ff946b47f5ccf60310d646036c90211e6
+  policy:
+    if: github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check Conventional Commits format
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9][a-z0-9_./-]*\))?!?: [^[:space:]].*$'
+          if [[ ! $PR_TITLE =~ $pattern ]]; then
+            printf '%s\n' '::error::Use a title such as fix(auth): ログインを直す. Use a Conventional Commits type.'
+            exit 1
+          fi
